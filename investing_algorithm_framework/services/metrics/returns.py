@@ -9,6 +9,21 @@ from ._returns_helper import snapshots_to_dataframe
 from .inputs import shared_snapshot_calculation
 
 
+def _cash_flow_after_first_snapshot(df: pd.DataFrame) -> pd.Series:
+    """Per-snapshot cash flow with the first snapshot's amount zeroed.
+
+    A snapshot's ``cash_flow`` is what landed between the previous
+    snapshot and this one, so the first snapshot's amount is already part
+    of its ``total_value`` — the value the first period is measured from.
+    Subtracting it again would understate that period's return, which is
+    why :func:`get_cagr` and :func:`get_twr_equity_curve` skip it too.
+    """
+    cash_flow = df['cash_flow'].copy()
+    if len(cash_flow) > 0:
+        cash_flow.iloc[0] = 0
+    return cash_flow
+
+
 @shared_snapshot_calculation
 def get_monthly_returns(snapshots: List[PortfolioSnapshot]) -> List[Tuple[float, datetime]]:
     """
@@ -39,7 +54,7 @@ def get_monthly_returns(snapshots: List[PortfolioSnapshot]) -> List[Tuple[float,
     df = snapshots_to_dataframe(snapshots)
 
     monthly_value = df['total_value'].resample('ME').last().dropna()
-    monthly_cf = df['cash_flow'].resample('ME').sum()
+    monthly_cf = _cash_flow_after_first_snapshot(df).resample('ME').sum()
     monthly_df = pd.DataFrame({
         'total_value': monthly_value,
         'cash_flow': monthly_cf.reindex(monthly_value.index, fill_value=0),
@@ -89,7 +104,7 @@ def get_yearly_returns(snapshots: List[PortfolioSnapshot]) -> List[Tuple[float, 
         df.index = df.index.tz_localize(None)
 
     yearly_value = df['total_value'].resample('YE').last().dropna()
-    yearly_cf = df['cash_flow'].resample('YE').sum()
+    yearly_cf = _cash_flow_after_first_snapshot(df).resample('YE').sum()
     yearly_df = pd.DataFrame({
         'total_value': yearly_value,
         'cash_flow': yearly_cf.reindex(yearly_value.index, fill_value=0),
